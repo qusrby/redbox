@@ -180,6 +180,7 @@ class DashboardPage(QWidget):
         self._obs_exe = obsmod.find_obs()
         self._obs_launch = 0.0           # OBS Studio 실행 버튼을 누른 시각(켜질 때까지 버튼을 잠근다)
         self.hero.action.clicked.connect(self._run_obs)
+        self.hero.stop.clicked.connect(self._stop_recording)
         for t in self.tiles:
             tiles.addWidget(t, 1)
         v.addLayout(tiles)
