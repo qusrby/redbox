@@ -165,12 +165,9 @@ def _install_error_log():
     err_path = os.path.join(paths.log_dir(), "ui_error.log")
 
     def hook(etype, value, tb):
-        try:
-            with open(err_path, "a", encoding="utf-8") as f:
-                f.write(f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] "
-                        + "".join(traceback.format_exception(etype, value, tb)) + "\n")
-        except OSError:
-            pass
+        from ..service import append_log
+        append_log(err_path, f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] "
+                   + "".join(traceback.format_exception(etype, value, tb)) + "\n")
 
     sys.excepthook = hook
     try:

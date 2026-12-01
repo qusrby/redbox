@@ -15,17 +15,29 @@ from .uploader import Store, Uploader
 POLL_SECONDS = 2
 
 
+LOG_MAX_BYTES = 5 * 1024 * 1024     # 넘으면 '이름.1' 로 넘기고 새로 쓴다(직전 것 하나만 남긴다)
+_log_lock = threading.Lock()
+
+
+def append_log(path, text):
+    """로그 파일 끝에 쓴다. 너무 커지면 직전 것을 '.1' 로 넘겨 같은 오류가 되풀이돼도 디스크를 채우지 않게."""
+    with _log_lock:                  # 녹화 스레드와 화면이 같은 파일에 쓴다
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(text)
+                big = f.tell() > LOG_MAX_BYTES
+            if big:
+                os.replace(path, path + ".1")
+        except OSError:
+            pass
+
+
 class Log:
     def __init__(self, name="redbox.log"):
         self.path = os.path.join(paths.log_dir(), name)
 
     def __call__(self, msg):
-        line = f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] {msg}"
-        try:
-            with open(self.path, "a", encoding="utf-8") as f:
-                f.write(line + "\n")
-        except OSError:
-            pass
+        append_log(self.path, f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] {msg}\n")
 
 
 def single_instance():
