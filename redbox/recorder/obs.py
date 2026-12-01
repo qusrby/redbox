@@ -241,11 +241,7 @@ def find_obs():
 
 
 def obs_running():
-    import psutil
-    for p in psutil.process_iter(["name"]):
-        if (p.info.get("name") or "").lower() in OBS_NAMES:
-            return True
-    return False
+    return bool(obs_processes())
 
 
 # -- 비정상 종료 확인 창 --------------------------------------------------------------------------
@@ -276,16 +272,19 @@ def clear_crash_marks():
 def obs_process():
     """실행 중인 OBS (pid, 켜진 시각, 실행 파일). 없으면 None."""
     import psutil
-    for p in psutil.process_iter(["name", "pid", "create_time", "exe"]):
-        if (p.info.get("name") or "").lower() in OBS_NAMES:
-            return p.info["pid"], p.info.get("create_time") or 0, p.info.get("exe")
+    for pid in obs_processes():
+        try:
+            p = psutil.Process(pid)
+            return pid, p.create_time(), p.exe()
+        except psutil.Error:
+            continue
     return None
 
 
 def obs_processes():
-    """실행 중인 OBS 프로세스 pid 목록."""
-    import psutil
-    return [p.info["pid"] for p in psutil.process_iter(["name", "pid"]) if (p.info.get("name") or "").lower() in OBS_NAMES]
+    """실행 중인 OBS 프로세스 pid 목록. 2초마다 불리므로 psutil 전체 훑기(이 PC 에서 1초 넘게 걸림) 대신 스냅샷으로."""
+    from ..detect import win32
+    return [pid for pid, name in win32.list_processes() if (name or "").lower() in OBS_NAMES]
 
 
 def crash_window():
