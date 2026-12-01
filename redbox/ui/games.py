@@ -104,6 +104,7 @@ class GamesPage(QWidget):
         self.svc, self.cfg, self.art = svc, svc.cfg, art
         self.filter, self.query = "all", ""
         self._sig = None
+        self._rows = []        # (줄, 소문자 이름, 종류): 탭과 검색은 이 줄들을 보이고 숨기기만 한다
         v = QVBoxLayout(self)
         v.setContentsMargins(32, 0, 32, 0)
         v.setSpacing(16)
@@ -231,24 +232,29 @@ class GamesPage(QWidget):
     # -- 목록 -------------------------------------------------------------------------------------
     def _set_filter(self, val):
         self.filter = val
-        self.fill()
+        self._apply()
 
     def _set_query(self, text):
         self.query = text.strip().lower()
-        self.fill()
+        self._apply()
+
+    def _apply(self):
+        for row, name, kind in self._rows:
+            row.setVisible((not self.query or self.query in name) and (self.filter == "all" or kind == self.filter))
 
     def game_list(self):
         """[(게임 이름, 종류 steam/custom, 규칙 키(설치 폴더나 실행 파일), 지금 설치 안 된 스팀 게임이면 None)].
         녹화 기록만 있는 게임도 스팀 게임으로 본다(스팀 전용 앱).
         이름은 녹화 폴더에 쓰는 이름(업로드 규칙도 이 이름 기준)."""
         match_root = self.cfg["extras"].get("match_folder_names", "")
+        folders = naming.list_folders(match_root)       # 게임마다 다시 읽지 않게 한 번만
         seen = {}
         for g in self.cfg["detection"].get("custom_games", []):
             if g.get("name") and g.get("path"):
                 seen.setdefault(g["name"].lower(), (g["name"], "custom", g["path"]))
         for _d, e in self.svc.detector.catalog.dirs:
             if e.source == "steam" and e.name:
-                name = naming.folder_name(e.name, match_root)
+                name = naming.folder_name(e.name, match_root, folders)
                 seen.setdefault(name.lower(), (name, "steam", e.dir))
         for r in self.svc.store.data["recordings"].values():
             g = r.get("game")
@@ -258,9 +264,10 @@ class GamesPage(QWidget):
         return sorted(seen.values(), key=lambda t: (t[2] is None, t[0].lower()))
 
     def fill(self, force=False):
-        """바뀐 게 있을 때만 다시 만든다. 비교는 가볍게(게임 목록 자체를 만드는 데 시간이 든다)."""
+        """바뀐 게 있을 때만 다시 만든다. 비교는 가볍게(게임 목록 자체를 만드는 데 시간이 든다).
+        줄은 모든 게임으로 만들어 두고, 탭과 검색은 _apply 로 보이고 숨기기만 한다."""
         det, up = self.cfg["detection"], self.cfg["upload"]
-        sig = (self.filter, self.query, self.svc.detector.catalog_at, len(self.svc.store.data["recordings"]),
+        sig = (self.svc.detector.catalog_at, len(self.svc.store.data["recordings"]),
                repr(det.get("never_record")), repr(det.get("custom_games")), repr(up.get("game_overrides")))
         if sig == self._sig and not force:
             return
@@ -277,10 +284,10 @@ class GamesPage(QWidget):
         for kind in ("steam", "custom"):
             counts[kind] = sum(1 for g in games if g[1] == kind)
         self.tabs.set_counts(counts)
+        self._rows = []
         for name, kind, key in games:
-            if self.query and self.query not in name.lower():
-                continue
-            if self.filter != "all" and kind != self.filter:
-                continue
-            self.rows.addWidget(GameRow(self, name, kind, key))
+            row = GameRow(self, name, kind, key)
+            self.rows.addWidget(row)
+            self._rows.append((row, name.lower(), kind))
         self.rows.addStretch(1)
+        self._apply()

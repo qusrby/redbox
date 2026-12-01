@@ -62,11 +62,19 @@ def best_match(label, folders):
     return best, best_score
 
 
-def folder_name(game, match_root=""):
-    """녹화를 넣을 게임 폴더 이름."""
+def list_folders(match_root):
+    """이름 맞추기에 쓰는 폴더 이름 목록(폴더가 없으면 빈 목록)."""
+    if not match_root or not os.path.isdir(match_root):
+        return []
+    return [d for d in os.listdir(match_root) if os.path.isdir(os.path.join(match_root, d))]
+
+
+def folder_name(game, match_root="", folders=None):
+    """녹화를 넣을 게임 폴더 이름. 여러 게임을 한꺼번에 볼 때는 list_folders 로 한 번 읽은 목록을 넘긴다."""
     title = clean_title(game)
-    if match_root and os.path.isdir(match_root):
-        folders = [d for d in os.listdir(match_root) if os.path.isdir(os.path.join(match_root, d))]
+    if folders is None:
+        folders = list_folders(match_root)
+    if folders:
         m, score = best_match(title, folders)
         if m and score >= MATCH_SCORE:
             return m
