@@ -198,6 +198,8 @@ class Recorder:
         if self.session and not active and now - self.session.start > 5:   # 시작 직후엔 OBS 상태가 늦게 바뀐다
             self.log(f"[경고] OBS 녹화가 꺼져 있음(직접 멈춘 것으로 봄) -> 세션 정리: {self.session.exe}")
             self.session = None
+            self.shooter.cancel()
+            self._stop_subtitle()       # 얹은 자막과 지켜보는 스레드를 남기지 않게
         if not self.session:
             if active:
                 if not self.external:

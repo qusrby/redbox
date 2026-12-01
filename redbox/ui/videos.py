@@ -207,6 +207,7 @@ def record_menu(parent, r, pos):
                     lambda: QGuiApplication.clipboard().setText(url or ""))
     a.setEnabled(bool(url))
     m.exec(pos)
+    m.deleteLater()                # 부모가 들고 있어 누를 때마다 쌓이지 않게
 
 
 def open_record(r, parent=None):
@@ -233,7 +234,7 @@ class RecordTable(QObject):
     def __init__(self, parent, art):
         super().__init__(parent)
         self.parent_widget, self.art = parent, art
-        self.rows, self.icons = [], {}
+        self.rows, self.icons, self._used = [], {}, set()
         self.busy_row, self.pct = -1, None       # 올리고 있는 줄, 마지막으로 쓴 진행률(%)
         fm = parent.fontMetrics()
 
@@ -286,6 +287,7 @@ class RecordTable(QObject):
     def _icon(self, game, thumb, length):
         """줄 앞 그림: 영상 썸네일(없으면 게임 그림)과 오른쪽 아래 길이 배지."""
         key = ((game or "").lower(), thumb, length)
+        self._used.add(key)
         if key not in self.icons:
             k = 2
             pm = QPixmap((LIST_ART_W + ART_GAP) * k, LIST_ART_H * k)
@@ -314,6 +316,7 @@ class RecordTable(QObject):
 
     def _portrait(self, game):
         key = ("portrait", (game or "").lower())
+        self._used.add(key)
         if key not in self.icons:
             w, h = LIST_PORTRAIT
             pm = self.art.game_portrait(game, w * 2, h * 2).copy()
@@ -326,6 +329,7 @@ class RecordTable(QObject):
         t.setRowCount(0)
         t.setRowCount(len(recs))
         self.rows = recs
+        self._used = set()
         svc = self.parent_widget.svc
         cur = uploading_rec(svc.store)
         self.busy_row, self.pct = -1, None
@@ -353,6 +357,8 @@ class RecordTable(QObject):
                 t.item(i, 2).setData(SUBTEXT, None)
                 t.setCellWidget(i, 2, RuleBar(svc, file_key(r.get("path", "")), act,
                                               name=st_txt, color=st_col, left=self._text_left(i, 2)))
+        if len(self.icons) > len(self._used) + 40:     # 목록에서 빠진 영상의 그림이 쌓이면 버린다(탭을 오갈 때는 남겨 다시 그리지 않게)
+            self.icons = {k: v for k, v in self.icons.items() if k in self._used}
         self.update_progress()
 
     def _text_left(self, row, col):

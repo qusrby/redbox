@@ -215,6 +215,7 @@ class GamesPage(QWidget):
         m.addSeparator()
         m.addAction(icons.icon("trash", C["text2"], 16), tr("games.remove"), lambda: self._remove(path))
         m.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        m.deleteLater()            # 부모가 들고 있어 누를 때마다 쌓이지 않게
 
     def _set_image(self, name, path):
         f, _ = QFileDialog.getOpenFileName(self, tr("games.set_image"), "", "Image (*.jpg *.jpeg *.png *.webp)")

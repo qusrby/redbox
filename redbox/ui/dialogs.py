@@ -48,6 +48,13 @@ class _Dialog(QDialog):
             self._shade = None
         super().hideEvent(e)
 
+    def exec(self):
+        """창을 닫으면 지운다(부모 창이 계속 들고 있어 열 때마다 쌓이지 않게). 결과와 파이썬 값은 그대로 읽을 수 있다."""
+        try:
+            return super().exec()
+        finally:
+            self.deleteLater()
+
     def buttons(self, *items):
         """items: (문구, 함수, 주 버튼 여부)"""
         row = QHBoxLayout()

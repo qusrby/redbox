@@ -239,7 +239,10 @@ class MainWindow(QWidget):
         if i == self.GAMES:
             self.games.fill()
         self._update_title()
-        self._update_banner()
+        if getattr(self, "timer", None) is not None:     # 처음 만들 때는 아래에서 refresh 를 부른다
+            self.refresh()
+        else:
+            self._update_banner()
 
     def _update_title(self):
         i = self.stack.currentIndex()
@@ -264,10 +267,15 @@ class MainWindow(QWidget):
         rows, problem = health(self.svc)
         self._problem = problem
         self._update_banner()
-        if self.isVisible():
+        if not self.isVisible() or self.isMinimized():
+            return
+        page = self.stack.currentWidget()      # 보고 있는 화면만(다른 화면은 넘어갈 때 _go 에서 새로 고친다)
+        if page is self.dashboard:
             self.dashboard.refresh_status(rows, problem)
             self.dashboard.refresh()
+        elif page is self.videos:
             self.videos.refresh()
+        elif page is self.settings:
             self.settings.refresh()
 
     def _toggle_max(self):
