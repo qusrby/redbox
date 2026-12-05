@@ -62,8 +62,13 @@ def data_dir():
     if not base:
         appdata = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
         base = os.path.join(appdata, APP_ID)
-    os.makedirs(base, exist_ok=True)
+    if base not in _made:              # 자주 불리므로(목록의 영상마다) 폴더 만들기는 한 번만
+        os.makedirs(base, exist_ok=True)
+        _made.add(base)
     return base
+
+
+_made = set()
 
 
 def log_dir():

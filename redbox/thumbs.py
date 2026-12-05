@@ -19,9 +19,14 @@ PICK_AT = 0.4         # 녹화 길이의 이 지점에 가장 가까운 장을 �
 DARK = 14             # 평균 밝기가 이보다 낮으면(검은 화면, 로딩) 버린다
 
 
+_made = set()
+
+
 def folder():
     d = os.path.join(paths.data_dir(), "thumbs")
-    os.makedirs(d, exist_ok=True)
+    if d not in _made:                 # 목록을 그릴 때 영상마다 불리므로 폴더 만들기는 한 번만
+        os.makedirs(d, exist_ok=True)
+        _made.add(d)
     return d
 
 

@@ -235,6 +235,11 @@ class RecordTable(QObject):
         super().__init__(parent)
         self.parent_widget, self.art = parent, art
         self.rows, self.icons, self._used = [], {}, set()
+        self._pending = {}           # 줄 -> 아직 그리지 않은 썸네일(게임, 썸네일 파일, 길이 글자)
+        self._blank = None
+        self._lazy = QTimer(self)    # 보이는 줄부터 그리고, 나머지는 조금씩 이어서 그린다(목록을 열 때 멈추지 않게)
+        self._lazy.setSingleShot(True)
+        self._lazy.timeout.connect(self._load_more)
         self.busy_row, self.pct = -1, None       # 올리고 있는 줄, 마지막으로 쓴 진행률(%)
         fm = parent.fontMetrics()
 
@@ -255,6 +260,7 @@ class RecordTable(QObject):
         t._hover.overlay = self._overlay
         t.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         t.customContextMenuRequested.connect(self._menu)
+        t.verticalScrollBar().valueChanged.connect(lambda _v: self._load_visible())
 
     def _overlay(self, p, rect, row):
         """오버한 줄의 그림: 살짝 어둡게 + 가운데 재생(또는 유튜브) 표시 + 파란 테두리. 카드 보기와 같은 모양."""
@@ -324,12 +330,53 @@ class RecordTable(QObject):
             self.icons[key] = pm
         return self.icons[key]
 
+    def _blank_icon(self):
+        """썸네일을 그리기 전 자리(같은 크기의 빈 그림이라 글자 자리가 움직이지 않는다)."""
+        if self._blank is None:
+            pm = QPixmap((LIST_ART_W + ART_GAP) * 2, LIST_ART_H * 2)
+            pm.fill(QColor(C["border"]))
+            p = QPainter(pm)
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+            p.fillRect(LIST_ART_W * 2, 0, ART_GAP * 2, LIST_ART_H * 2, Qt.GlobalColor.transparent)
+            p.end()
+            pm.setDevicePixelRatio(2)
+            self._blank = QIcon(pm)
+        return self._blank
+
+    def _set_icon(self, row):
+        args = self._pending.pop(row, None)
+        it = self.table.item(row, 0) if args else None
+        if it is not None:
+            it.setIcon(self._icon(*args))
+
+    def _load_visible(self):
+        """화면에 보이는 줄과 그 아래 몇 줄의 썸네일을 그린다."""
+        if not self._pending:
+            return
+        t = self.table
+        top = max(0, t.rowAt(0))
+        bottom = t.rowAt(t.viewport().height() - 1)
+        if bottom < 0:                  # 아직 자리를 잡지 않았거나 줄이 화면보다 적을 때
+            bottom = top + max(1, t.viewport().height()) // max(1, t.verticalHeader().defaultSectionSize()) + 1
+        for row in range(top, min(len(self.rows), bottom + 10)):
+            if row in self._pending:
+                self._set_icon(row)
+        self._lazy.start(30)
+
+    def _load_more(self):
+        """남은 썸네일을 조금씩(한 번에 12장) 그린다."""
+        for row in sorted(self._pending)[:12]:
+            self._set_icon(row)
+        if self._pending:
+            self._lazy.start(15)
+
     def fill(self, recs):
         t = self.table
         t.setRowCount(0)
         t.setRowCount(len(recs))
         self.rows = recs
         self._used = set()
+        self._pending = {}
         svc = self.parent_widget.svc
         cur = uploading_rec(svc.store)
         self.busy_row, self.pct = -1, None
@@ -344,7 +391,14 @@ class RecordTable(QObject):
                 it.setForeground(QColor(color))
                 if c == 0:             # 썸네일(길이 배지) / 파일 이름 / 세로 표지와 게임 이름
                     n = rec_len(r)
-                    it.setIcon(self._icon(game, thumbs.find(r.get("path")), fmt_clock(n) if n else ""))
+                    args = (game, thumbs.find(r.get("path")), fmt_clock(n) if n else "")
+                    key = ((game or "").lower(), args[1], args[2])
+                    self._used.add(key)
+                    if key in self.icons:
+                        it.setIcon(self.icons[key])
+                    else:
+                        it.setIcon(self._blank_icon())
+                        self._pending[i] = args
                     it.setFont(self.title_font)
                     it.setData(SUBTEXT, game)
                     it.setData(SUBICON, self._portrait(game))
@@ -357,6 +411,7 @@ class RecordTable(QObject):
                 t.item(i, 2).setData(SUBTEXT, None)
                 t.setCellWidget(i, 2, RuleBar(svc, file_key(r.get("path", "")), act,
                                               name=st_txt, color=st_col, left=self._text_left(i, 2)))
+        self._load_visible()
         if len(self.icons) > len(self._used) + 40:     # 목록에서 빠진 영상의 그림이 쌓이면 버린다(탭을 오갈 때는 남겨 다시 그리지 않게)
             self.icons = {k: v for k, v in self.icons.items() if k in self._used}
         self.update_progress()
