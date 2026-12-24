@@ -85,9 +85,9 @@ class StopRecordingDialog(_Dialog):
 
 
 class RulesDialog(_Dialog):
-    """게임 하나의 업로드 규칙(업로드 최소 길이, 자동 삭제 길이, 업로드 뒤 녹화본 삭제 시점)."""
+    """게임 하나의 업로드 규칙(업로드 최소 길이, 자동 삭제 길이, 업로드한 녹화본과 올리지 않은 녹화본의 삭제 시점)."""
     FIELDS = (("min_minutes", "set.min", 0, 600, 1), ("auto_delete_minutes", "set.autodel", 0, 60, 1),
-              ("keep_minutes", "set.keep", 0, 0, 2))
+              ("keep_minutes", "set.keep", 0, 0, 2), ("old_delete_minutes", "set.old", 0, 0, 2))
 
     def __init__(self, parent, cfg, game):
         super().__init__(parent, tr("rules.title").format(g=game))
@@ -105,8 +105,8 @@ class RulesDialog(_Dialog):
         for i, (key, text, lo, hi, u) in enumerate(self.FIELDS):
             base = cfg["upload"].get(key, 0)
             custom = key in over
-            if key == "keep_minutes":
-                sp = KeepControl(over.get(key, base))
+            if key in ("keep_minutes", "old_delete_minutes"):
+                sp = KeepControl(over.get(key, base), "keep.now" if key == "keep_minutes" else "unit.off")
             else:
                 sp = spin(over.get(key, base), lo, hi,
                           {"min_minutes": tr("unit.min_ge"), "auto_delete_minutes": tr("unit.min_le")}.get(key, unit[u]),
@@ -123,7 +123,7 @@ class RulesDialog(_Dialog):
             cl.addWidget(ck)        # '기본값' 체크는 줄마다 오른쪽 끝에 맞춘다
             if i:
                 v.addWidget(hline())
-            v.addWidget(setting_row(tr(text), "", ctl))
+            v.addWidget(setting_row(tr(text), tr(text + ".desc") if u == 2 else "", ctl))
             self.rows[key] = (ck, sp)
         self.lay.addWidget(grid)
         self.buttons((tr("rules.reset"), self._reset, False), (tr("btn.cancel"), self.reject, False),

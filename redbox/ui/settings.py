@@ -108,6 +108,9 @@ class SettingsPage(QScrollArea):
         keep = KeepControl(up.get("keep_minutes"))
         keep.valueChanged.connect(lambda val: self._set_up("keep_minutes", val))
         rows.append(setting_row(tr("set.keep"), tr("set.keep.desc"), keep))
+        old = KeepControl(up.get("old_delete_minutes"), "unit.off")
+        old.valueChanged.connect(lambda val: self._set_up("old_delete_minutes", val))
+        rows.append(setting_row(tr("set.old"), tr("set.old.desc"), old))
         v.addLayout(section(tr("set.upload"), rows))
 
         # 정보

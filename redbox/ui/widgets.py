@@ -742,16 +742,16 @@ def span_text(minutes):
 
 
 class KeepControl(QWidget):
-    """업로드 뒤 녹화본 삭제: [바로 | 기간 지정] + 일, 시간, 분. 값은 분, 0 = 바로 삭제."""
+    """녹화본 삭제 시점: [바로 | 기간 지정] + 일, 시간, 분. 값은 분, 0 = 바로 삭제(zero 를 주면 그 문구, 예: 끔)."""
     valueChanged = pyqtSignal(int)
     DEFAULT = 7 * 24 * 60
 
-    def __init__(self, minutes):
+    def __init__(self, minutes, zero="keep.now"):
         super().__init__()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
-        self.seg_box = segmented([(0, tr("keep.now")), (1, tr("keep.days"))], 0 if not minutes else 1,
+        self.seg_box = segmented([(0, tr(zero)), (1, tr("keep.days"))], 0 if not minutes else 1,
                                  self._mode, stretch=False)
         lay.addWidget(self.seg_box)
         d, h, m = split_minutes(minutes or self.DEFAULT)

@@ -192,6 +192,9 @@ class GamesPage(QWidget):
         if "keep_minutes" in over:
             parts.append(tr("uprule.keep").format(v=span_text(over["keep_minutes"])) if over["keep_minutes"]
                          else tr("uprule.keep0"))
+        if "old_delete_minutes" in over:
+            parts.append(tr("uprule.old").format(v=span_text(over["old_delete_minutes"])) if over["old_delete_minutes"]
+                         else tr("uprule.old0"))
         return ", ".join(parts), True
 
     def edit_rules(self, game):

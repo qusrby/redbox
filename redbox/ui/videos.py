@@ -220,6 +220,8 @@ def open_record(r, parent=None):
     elif parent is not None:          # 열 수 없는 영상: 왜 없는지 짧은 토스트로
         st = r.get("status")
         key = {"auto_deleted": "noopen.deleted", "excluded": "noopen.excluded"}.get(st, "noopen.missing")
+        if r.get("reason") == "old_deleted":
+            key = "noopen.old"
         toast = getattr(parent.window(), "toast", None)
         if toast:
             toast.show_message(tr(key))

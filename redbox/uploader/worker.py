@@ -3,6 +3,7 @@
 한 바퀴(cycle)에 하는 일:
   1. 영상 폴더에서 등록 안 된 파일 찾기(앱이 꺼져 있던 동안 생긴 것)
   2. 길이 규칙: 너무 짧으면 삭제, 기준보다 짧으면 제외(파일은 남김)
+     올리지 않은 채 정한 기간이 지난 녹화본은 삭제(기본 꺼짐)
   3. 올린 영상의 유튜브 처리 확인, 보관 기간이 지나면 PC 에서 삭제, 처리가 멈춘 영상은 지우고 다시 올리기
   4. 대기열에서 하나 올리기(올릴 게 더 있으면 바로 다음 바퀴)
 """
@@ -17,6 +18,7 @@ from .store import file_key, now_iso
 VIDEO_EXTS = (".mp4", ".mkv")
 SETTLE_SECONDS = 120          # 수정된 지 이만큼 지난 파일만 폴더 훑기로 등록
 TITLES_CACHE_SECONDS = 600
+OLD_RULE_SETTLE = 60          # 오래된 녹화본 삭제 기간을 바꾸면 이만큼 그대로일 때부터 적용(숫자를 입력하는 도중의 값으로 지우지 않게)
 
 
 def _parse_time(s):
@@ -72,6 +74,7 @@ class Uploader(threading.Thread):
         self._titles = (0, None)
         self._recovered = False
         self._once = {}
+        self._old_rule = (None, 0)     # 오래된 녹화본 삭제 설정과 그 값을 처음 본 때
         self._rules_lock = threading.Lock()     # 길이 규칙은 업로드 스레드와 녹화 쪽(apply_rules_now)에서 같이 부른다
 
     # -- 설정 도우미 -----------------------------------------------------------------------------
@@ -87,6 +90,12 @@ class Uploader(threading.Thread):
         dl = float(over.get("auto_delete_minutes", self.up.get("auto_delete_minutes", 0)) or 0)
         keep = float(over.get("keep_minutes", self.up.get("keep_minutes", 7 * 24 * 60)) or 0)
         return mn * 60, dl * 60, keep / 60
+
+    def old_delete_for(self, game):
+        """올리지 않은 녹화본을 지울 때까지의 시간. 0 이면 끔. 게임별 예외가 있으면 그 값."""
+        over = next((v for k, v in (self.up.get("game_overrides") or {}).items()
+                     if k.lower() == (game or "").lower()), {})
+        return float(over.get("old_delete_minutes", self.up.get("old_delete_minutes", 0)) or 0) / 60
 
     def log_once(self, kind, msg):
         if self._once.get(kind) != msg:
@@ -128,6 +137,7 @@ class Uploader(threading.Thread):
         if upload_on:
             self.scan_folder()
         self.apply_length_rules(upload_on)    # 자동 삭제는 업로드를 꺼도 동작한다(녹화 규칙)
+        self.delete_old(upload_on)            # 이것도 업로드와 상관없이
         if not upload_on:
             return False
         svc = self.service()
@@ -210,6 +220,34 @@ class Uploader(threading.Thread):
                 self.log(f"  [제외] {dur / 60:.1f}분 (기준 {mn / 60:g}분 미만) -> 업로드 안 함: {rec['name']}")
             else:
                 self.store.update(key, checked=True, rule_at=[mn, dl])
+
+    def delete_old(self, upload_on=True):
+        """올리지 않은 녹화본을 녹화한 지 정한 기간이 지나면 지운다.
+        대상은 길이 규칙으로 업로드에서 빠진 영상과, 업로드를 끄고 쓰는 동안 쌓인 영상.
+        업로드를 기다리는 영상은 지우지 않고, 올린 영상은 cleanup 이 따로 정리한다."""
+        rule = repr((self.up.get("old_delete_minutes"),
+                     sorted((k.lower(), v.get("old_delete_minutes"))
+                            for k, v in (self.up.get("game_overrides") or {}).items())))
+        if rule != self._old_rule[0]:
+            self._old_rule = (rule, time.monotonic())
+        if time.monotonic() - self._old_rule[1] < OLD_RULE_SETTLE:
+            return
+        with self._rules_lock:
+            for key, rec in self.store.not_uploaded():
+                if rec.get("status") == "waiting" and (upload_on or rec.get("checked")):
+                    continue
+                limit = self.old_delete_for(rec.get("game"))
+                age = _hours_since(rec.get("added_at"))
+                path = rec.get("path") or key
+                if limit <= 0 or age is None or age < limit or not os.path.exists(path) or media.in_use(path):
+                    continue
+                try:
+                    media.force_remove(path)
+                except OSError as e:
+                    self.log_once("old", f"  [오류] 오래된 녹화본 삭제 실패: {e}")
+                    continue
+                self.store.update(key, status="auto_deleted", reason="old_deleted")
+                self.log(f"  [삭제] 녹화한 지 {age / 24:.1f}일 (기준 {limit / 24:g}일) -> 오래된 녹화본 자동 삭제: {rec['name']}")
 
     # -- 2-1. 바뀐 길이 규칙 ------------------------------------------------------------------------
     # 길이 규칙은 녹화가 끝날 때 한 번 판정한다. 나중에 설정을 바꿔도 이미 판정한 영상은 저절로 바꾸지 않고,

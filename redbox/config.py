@@ -38,6 +38,7 @@ DEFAULTS = {
         "auto_delete_minutes": 0,       # 이 길이 이하는 지운다. 0 이면 끔
         "delete_after_upload": True,    # 유튜브 처리가 끝나고 보관 기간이 지나면 PC 에서 지운다
         "keep_minutes": 7 * 24 * 60,    # 올린 뒤 원본 보관 시간(분). 0 이면 바로 지운다
+        "old_delete_minutes": 0,        # 올리지 않은 녹화본을 녹화한 지 이 시간(분)이 지나면 지운다. 0 이면 끔
         "stuck_hours": 10,              # 이 시간 넘게 유튜브 처리가 안 끝나면 지우고 다시 올린다
         "game_playlists": True,         # 게임 이름의 비공개 재생목록에 넣는다
         "title_template": "{name}",     # {name} = 파일 이름
@@ -45,7 +46,7 @@ DEFAULTS = {
         "tags": ["gaming"],
         "category": "20",               # 유튜브 카테고리: 20 = 게임
         "poll_seconds": 30,
-        "game_overrides": {},           # 게임 이름 -> {min_minutes, auto_delete_minutes, keep_minutes}
+        "game_overrides": {},           # 게임 이름 -> {min_minutes, auto_delete_minutes, keep_minutes, old_delete_minutes}
     },
     "obs": {
         "host": "localhost", "port": 4455, "password": "",   # 비밀번호가 비면 OBS 웹소켓 설정 파일에서 읽는다

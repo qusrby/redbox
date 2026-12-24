@@ -2,7 +2,7 @@
 
 녹화 하나의 기록(recordings[키]):
   name, path, game, duration, added_at, status, video_id, url, uploaded_at, processing_ok, cleaned_up, reason
-status: waiting(대기) / uploaded(올라감) / excluded(짧아서 제외) / auto_deleted(짧아서 삭제) / missing(파일 없음)
+status: waiting(대기) / uploaded(올라감) / excluded(짧아서 제외) / auto_deleted(짧거나 오래돼서 삭제) / missing(파일 없음)
 """
 import datetime
 import os
@@ -76,6 +76,11 @@ class Store:
         prio = self.data.get("priority")
         items.sort(key=lambda kv: (kv[0] != prio, kv[1].get("added_at", "")))
         return items
+
+    def not_uploaded(self):
+        with self.lock:
+            return [(k, dict(v)) for k, v in self.data["recordings"].items()
+                    if v.get("status") in ("waiting", "excluded")]
 
     def uploaded_not_cleaned(self):
         with self.lock:
