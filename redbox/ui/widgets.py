@@ -418,32 +418,6 @@ class IconButton(QAbstractButton):
         super().leaveEvent(e)
 
 
-def segmented(options, current, on_change, stretch=True):
-    """버튼 묶음(둘셋 중 하나 고르기). options: [(값, 문구)]"""
-    box = QWidget()
-    lay = QHBoxLayout(box)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(0)
-    group = QButtonGroup(box)
-    for val, text in options:
-        b = QPushButton(text)
-        b.setObjectName("seg")
-        b.setFixedHeight(CONTROL_H)
-        b.setCheckable(True)
-        b.setChecked(val == current)
-        b.setCursor(Qt.CursorShape.PointingHandCursor)
-        b.ensurePolished()     # 굵은 글씨(선택)까지 들어가게 굵은 글씨 기준으로 잰다
-        bold = b.font()
-        bold.setBold(True)
-        b.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(text) + 32)
-        b.clicked.connect(lambda _c, v=val: on_change(v))
-        group.addButton(b)
-        lay.addWidget(b)
-    if stretch:
-        lay.addStretch(1)
-    return box
-
-
 class Tabs(QWidget):
     """밑줄 탭(필터). 탭마다 개수를 함께 보여 준다. 선택 = 흰 글자 + 파란 밑줄, 오버 = 글자만 밝게."""
     changed = pyqtSignal(str)
@@ -630,6 +604,7 @@ class Combo(QComboBox):
         if i >= 0:
             self.setCurrentIndex(i)
         self.setFixedHeight(CONTROL_H)
+        self.state = ""
         if width:
             self.setFixedWidth(width)
         else:
@@ -640,15 +615,21 @@ class Combo(QComboBox):
     def value(self):
         return self.currentData()
 
+    def set_state(self, state):
+        """"base" = 기본값을 따르는 중(글자 흐리게), "custom" = 따로 정한 값(테두리 강조색)."""
+        self.state = state
+        self.update()
+
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         enabled, hover = self.isEnabled(), self.underMouse() or self.view().isVisible()
         p.fillRect(r, QColor(C["surface2"] if enabled else C["bg"]))
-        p.setPen(QPen(QColor(C["accent"] if hover and enabled else C["border2"] if enabled else C["border"]), 1))
+        accent = hover or self.state == "custom"
+        p.setPen(QPen(QColor(C["accent"] if accent and enabled else C["border2"] if enabled else C["border"]), 1))
         p.drawRect(r)
-        p.setPen(QColor(C["text"] if enabled else C["muted"]))
+        p.setPen(QColor(C["text"] if enabled and self.state != "base" else C["muted"]))
         p.drawText(QRectF(12, 0, self.width() - 40, self.height()),
                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.currentText())
         pen = QPen(QColor(C["text2"] if enabled else C["muted"]), 1.6)
@@ -716,9 +697,19 @@ class NumberBox(QFrame):
     def eventFilter(self, _obj, ev):
         if ev.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut):     # 입력 중이면 테두리를 강조색으로
             self.setProperty("focus", ev.type() == QEvent.Type.FocusIn)
-            self.style().unpolish(self)
-            self.style().polish(self)
+            self._restyle()
         return False
+
+    def set_state(self, state):
+        """"base" = 기본값을 따르는 중(글자 흐리게), "custom" = 따로 정한 값(테두리 강조색)."""
+        for w in (self, self.spin, self.unit):
+            w.setProperty("state", state)
+        self._restyle()
+
+    def _restyle(self):
+        for w in (self, self.spin, self.unit):
+            w.style().unpolish(w)
+            w.style().polish(w)
 
     def value(self):
         return self.spin.value()
@@ -731,60 +722,69 @@ def spin(value, lo, hi, unit, off_text=None):
     return NumberBox(value, lo, hi, unit, off_text)
 
 
-def split_minutes(minutes):
-    """분 -> (일, 시간, 분)"""
+PERIODS = ((1440, 365, "unit.day", "unit.day_after"), (60, 365 * 24, "unit.hour", "unit.hour_after"),
+           (1, 365 * 1440, "unit.min", "unit.min_after"))       # (분, 최대, 단위, '뒤'까지 붙인 단위)
+
+
+def split_period(minutes):
+    """분 -> (숫자, 단위의 분). 나누어떨어지는 가장 큰 단위로(1440 = 1일, 2160 = 36시간)."""
     m = max(0, int(round(minutes or 0)))
-    return m // 1440, m % 1440 // 60, m % 60
+    size = next(size for size, _hi, _k, _a in PERIODS if m % size == 0)
+    return m // size, size
 
 
 def span_text(minutes):
-    """보관 시간 글: 2일 3시간 30분(0 인 칸은 뺀다)."""
-    d, h, m = split_minutes(minutes)
-    parts = [f"{n}{tr(k)}" for n, k in ((d, "unit.day"), (h, "unit.hour"), (m, "unit.min")) if n]
-    return " ".join(parts) or f"0{tr('unit.min')}"
+    """기간 글: 2일, 36시간, 90분. 기간 칸(PeriodControl)과 같은 단위로."""
+    n, size = split_period(minutes)
+    if (n, size) == (1, 1440):
+        return f"1{tr('unit.day_one')}"
+    return f"{n}{tr(next(k for s, _hi, k, _a in PERIODS if s == size))}"
 
 
-class KeepControl(QWidget):
-    """녹화본 삭제 시점: [바로 | 기간 지정] + 일, 시간, 분. 값은 분, 0 = 바로 삭제(zero 를 주면 그 문구, 예: 끔)."""
+class PeriodControl(QWidget):
+    """녹화본을 지울 때: 숫자 + [바로나 끔 | 분 뒤 | 시간 뒤 | 일 뒤]. 값은 분, 0 = 맨 앞 항목(zero 문구, 숫자 칸은 숨김)."""
     valueChanged = pyqtSignal(int)
-    DEFAULT = 7 * 24 * 60
+    DEFAULT = 7
 
-    def __init__(self, minutes, zero="keep.now"):
+    def __init__(self, minutes, zero):
         super().__init__()
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
-        self.seg_box = segmented([(0, tr(zero)), (1, tr("keep.days"))], 0 if not minutes else 1,
-                                 self._mode, stretch=False)
-        lay.addWidget(self.seg_box)
-        d, h, m = split_minutes(minutes or self.DEFAULT)
-        fm = QFontMetrics(self.font())
-        self.boxes = [NumberBox(n, 0, hi, tr(k), width=max(w, 58 + fm.horizontalAdvance(tr(k).strip())))
-                      for n, hi, k, w in ((d, 365, "unit.day", 84), (h, 23, "unit.hour", 92), (m, 59, "unit.min_after", 104))]
-        for b in self.boxes:
-            lay.addWidget(b)
-            b.setEnabled(bool(minutes))
-            b.valueChanged.connect(lambda _v: self.valueChanged.emit(self.value()))
+        n, size = split_period(minutes) if minutes else (self.DEFAULT, 0)
+        self.box = NumberBox(n, 1, self._max(size), "", width=84)
+        self.unit = Combo([(0, tr(zero))] + [(s, tr(a)) for s, _hi, _k, a in reversed(PERIODS)], size)
+        self.unit.setFixedWidth(max(124, self.unit.minimumWidth()))
+        lay.addStretch(1)
+        lay.addWidget(self.box)
+        lay.addWidget(self.unit)
+        self.box.setVisible(bool(size))
+        self.box.valueChanged.connect(lambda _v: self.valueChanged.emit(self.value()))
+        self.unit.currentIndexChanged.connect(self._unit_changed)
 
-    def _mode(self, keep):
-        for b in self.boxes:
-            b.setEnabled(bool(keep))
+    @staticmethod
+    def _max(size):
+        return next((hi for s, hi, _k, _a in PERIODS if s == size), PERIODS[0][1])
+
+    def _unit_changed(self, _i):
+        size = self.unit.value()
+        self.box.setVisible(bool(size))
+        self.box.blockSignals(True)          # 최대를 넘는 숫자가 줄어도 알림은 아래에서 한 번만
+        self.box.spin.setMaximum(self._max(size))
+        self.box.blockSignals(False)
         self.valueChanged.emit(self.value())
 
     def value(self):
-        if not self.boxes[0].isEnabled():
-            return 0
-        d, h, m = (b.value() for b in self.boxes)
-        return d * 1440 + h * 60 + m
+        return self.box.value() * self.unit.value()
 
-    def setValue(self, v):
-        v = int(v or 0)
-        for b in self.seg_box.findChildren(QPushButton):
-            b.setChecked((b.text() == tr("keep.days")) == bool(v))
-        for b, n in zip(self.boxes, split_minutes(v) if v else ()):
-            b.setValue(n)
-        for b in self.boxes:
-            b.setEnabled(bool(v))
+    def setValue(self, minutes):
+        n, size = split_period(minutes) if minutes else (self.DEFAULT, 0)
+        self.unit.setCurrentIndex(self.unit.findData(size))
+        self.box.setValue(n)
+
+    def set_state(self, state):
+        self.box.set_state(state)
+        self.unit.set_state(state)
 
 
 # -- 설정 줄 --------------------------------------------------------------------------------------

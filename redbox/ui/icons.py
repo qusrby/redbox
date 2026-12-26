@@ -43,6 +43,7 @@ PATHS = {
     "alert": '<path d="M12 4.5v10" fill="none" stroke="{c}" stroke-width="2.6" stroke-linecap="square"/>'
              '<rect x="10.6" y="17.4" width="2.8" height="2.8" fill="{c}"/>',
     "edit": '<path d="M4.5 19.5h4l10-10-4-4-10 10z" {L}/><path d="M13 7l4 4" {L}/>',
+    "reset": '<path d="M8.5 5L4.5 9l4 4M4.5 9h9.5a5 5 0 0 1 0 10h-4" {L}/>',
     "trash": '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5" {L}/>',
     "rules": '<path d="M5 4.5h14v15H5z" {L}/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4" {L}/>',
 }

@@ -19,8 +19,58 @@ ART_W, ART_H = 120, 56
 ROW_H = 74            # 영상 목록과 같은 줄 높이
 LEFT = 15             # 머리 글자와 그림의 왼쪽 여백(영상 목록과 같게)
 ART_GAP = 20          # 그림과 게임 이름 사이(영상 목록과 같게)
-RULE_W, UPRULE_W, BTN_W, MORE_W = 84, 200, 34, 34
+RULE_W, UPRULE_W, BTN_W, MORE_W = 78, 236, 34, 34
+NARROW_W = 780        # 목록이 이보다 좁으면 그림을 숨겨 게임 이름 자리를 남긴다
 SCROLLBAR_W = 16
+
+
+class RuleChips(QWidget):
+    """이 게임만 따로 정한 규칙을 짧은 조각으로. 두 줄까지 채우고, 넘치면 '외 N개'와 전체 목록 풍선말."""
+    GAP = 4
+
+    def __init__(self, texts, width):
+        super().__init__()
+        self.setFixedWidth(width)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(self.GAP)
+        v.addStretch(1)
+        chips = [self._chip(t) for t in texts]
+        lines = self._lines(chips, width)
+        shown = sum(map(len, lines[:2]))
+        while shown < len(chips):            # 남은 개수 조각까지 둘째 줄에 들어갈 때까지 뒤에서 뺀다
+            more = self._chip(tr("uprule.more").format(n=len(chips) - shown))
+            lines = self._lines(chips[:shown] + [more], width)
+            if len(lines) <= 2:
+                self.setToolTip("\n".join(texts))
+                break
+            shown -= 1
+        for line in lines:
+            h = QHBoxLayout()
+            h.setSpacing(self.GAP)
+            for c in line:
+                h.addWidget(c)
+            h.addStretch(1)
+            v.addLayout(h)
+        v.addStretch(1)
+
+    @staticmethod
+    def _chip(text):
+        c = label(text, "chip")
+        c.setFixedHeight(24)
+        c.ensurePolished()
+        return c
+
+    def _lines(self, chips, width):
+        lines, used = [[]], 0
+        for c in chips:
+            w = c.sizeHint().width()
+            if lines[-1] and used + self.GAP + w > width:
+                lines.append([])
+                used = 0
+            used += w + (self.GAP if lines[-1] else 0)
+            lines[-1].append(c)
+        return lines
 
 
 class GameRow(QWidget):
@@ -33,11 +83,10 @@ class GameRow(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(LEFT, 0, 16, 0)
         lay.setSpacing(16)
-        art = QLabel()
+        art = self.art = QLabel()
+        art.setVisible(not page.narrow)
         art.setFixedSize(ART_W, ART_H)
-        pm = page.art.game_thumb(name, ART_W * 2, ART_H * 2).copy()    # 같이 쓰는 그림을 바꾸지 않게 복사본에
-        pm.setDevicePixelRatio(2.0)
-        art.setPixmap(pm)
+        art.setPixmap(page.thumb(name))
         lay.addWidget(art)
         lay.addSpacing(ART_GAP - 16)
         text = QVBoxLayout()
@@ -63,9 +112,12 @@ class GameRow(QWidget):
             none = label(tr("games.not_installed"), "rowdesc")
             none.setFixedWidth(RULE_W)
             lay.addWidget(none)
-        summary, custom = page.rule_summary(name)
-        up = label(summary, "uprule_custom" if custom else "rowdesc", wrap=True)
-        up.setFixedWidth(UPRULE_W)
+        rules = page.rule_summary(name)
+        if rules:
+            up = RuleChips(rules, UPRULE_W)
+        else:
+            up = label(tr("uprule.default"), "rowdesc")
+            up.setFixedWidth(UPRULE_W)
         lay.addWidget(up)
         # 맨 오른쪽은 늘 업로드 규칙 수정 버튼, 그 왼쪽은 직접 추가한 게임의 '⋯'(없으면 같은 폭의 빈 칸)
         if kind == "custom":
@@ -76,7 +128,7 @@ class GameRow(QWidget):
             blank = QWidget()
             blank.setFixedWidth(MORE_W)
             lay.addWidget(blank)
-        b = button("", lambda: page.edit_rules(name), icon_name="edit")   # 테두리 있는 정사각 버튼, 아이콘만
+        b = button("", lambda: page.edit_rules(name, kind, key), icon_name="edit")   # 테두리 있는 정사각 버튼, 아이콘만
         b.setObjectName("iconbtn")
         b.setFixedWidth(BTN_W)
         b.setToolTip(tr("btn.uprule"))
@@ -104,6 +156,7 @@ class GamesPage(QWidget):
         self.svc, self.cfg, self.art = svc, svc.cfg, art
         self.filter, self.query = "all", ""
         self._sig = None
+        self.narrow = False
         self._rows = []        # (줄, 소문자 이름, 종류): 탭과 검색은 이 줄들을 보이고 숨기기만 한다
         v = QVBoxLayout(self)
         v.setContentsMargins(32, 0, 32, 0)
@@ -151,6 +204,11 @@ class GamesPage(QWidget):
         listbox.addWidget(self.area, 1)
         self.fill()
 
+    def thumb(self, name):
+        pm = self.art.game_thumb(name, ART_W * 2, ART_H * 2).copy()    # 같이 쓰는 그림을 바꾸지 않게 복사본에
+        pm.setDevicePixelRatio(2.0)
+        return pm
+
     def platform(self, kind, key):
         """게임 이름 아래 플랫폼 이름. 직접 추가한 게임은 설치한 런처(Riot 등)를 알면 그 이름."""
         if kind == "steam":
@@ -161,6 +219,14 @@ class GamesPage(QWidget):
             if d and (k == d or k.startswith(d + os.sep)):
                 return source_name(e.source)
         return tr("games.kind.custom")
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        narrow = self.width() < NARROW_W
+        if narrow != self.narrow:
+            self.narrow = narrow
+            for row, _name, _kind in self._rows:
+                row.art.setVisible(not narrow)
 
     # -- 녹화 여부 ----------------------------------------------------------------------------------
     def rule_of(self, key):
@@ -180,10 +246,8 @@ class GamesPage(QWidget):
         return next((v for k, v in self.cfg["upload"].get("game_overrides", {}).items() if k.lower() == game.lower()), {})
 
     def rule_summary(self, game):
-        """(문구, 게임별 규칙이 있는지)"""
+        """이 게임만 따로 정한 규칙들의 짧은 글(없으면 빈 목록)."""
         over = self._override(game)
-        if not over:
-            return tr("uprule.default"), False
         parts = []
         if "min_minutes" in over:
             parts.append(tr("uprule.min").format(v=over["min_minutes"]) if over["min_minutes"] else tr("uprule.min0"))
@@ -196,10 +260,14 @@ class GamesPage(QWidget):
         if "old_delete_minutes" in over:
             parts.append(tr("uprule.old").format(v=span_text(over["old_delete_minutes"])) if over["old_delete_minutes"]
                          else tr("uprule.old0"))
-        return ", ".join(parts), True
+        return parts
 
-    def edit_rules(self, game):
-        if RulesDialog(self.window(), self.cfg, game).exec():
+    def edit_rules(self, name, kind, key):
+        record = self.rule_of(key) != "never" if key else None
+        dlg = RulesDialog(self.window(), self.cfg, name, record, self.thumb(name), self.platform(kind, key))
+        if dlg.exec():
+            if key and dlg.record != record:
+                self.set_rule(key, "auto" if dlg.record else "never")
             self.fill()
 
     # -- 직접 추가 -----------------------------------------------------------------------------------

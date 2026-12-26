@@ -1,4 +1,4 @@
-"""설정: 일반, 녹화, 유튜브 업로드, 정보. 바꾸면 바로 저장한다."""
+"""설정: 일반, 녹화, 오디오, 유튜브 업로드, 녹화본 삭제, 정보. 바꾸면 바로 저장한다."""
 import os
 import threading
 
@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QScrollArea, QVBox
 from .. import APP_NAME, FULL_VERSION, config, paths, startup
 from ..i18n import tr
 from ..uploader import youtube
-from .widgets import (Check, Combo, KeepControl, SmoothWheel, button, open_target, section, setting_row, spin,
+from .widgets import (Check, Combo, PeriodControl, SmoothWheel, button, open_target, section, setting_row, spin,
                       units)
 
 
@@ -34,7 +34,7 @@ class SettingsPage(QScrollArea):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(28)
         rec, up = self.cfg["recording"], self.cfg["upload"]
-        u_count, _u_min, u_day = units()
+        u_count = units()[0]
 
         # 일반
         lang = Combo([("auto", tr("set.lang.auto")), ("ko", "한국어"), ("en", "English")],
@@ -54,10 +54,8 @@ class SettingsPage(QScrollArea):
         # 녹화
         self.folder_row = setting_row(tr("set.folder"), rec["video_root"],
                                       button(tr("set.change"), self._pick_folder, icon_name="folder"))
-        autodel = spin(up.get("auto_delete_minutes"), 0, 60, tr("unit.min_le"), tr("unit.off"))
-        autodel.valueChanged.connect(lambda val: self._set_up("auto_delete_minutes", val))
         self.file_rows = {}            # 설정 키 -> (줄, 끄기 단추)
-        rows = [self.folder_row, setting_row(tr("set.autodel"), tr("set.autodel.desc"), autodel)]
+        rows = [self.folder_row]
         for key, title, filt in (("subtitle_file", "set.subtitle", "set.subtitle.filter"),):
             box = QWidget()
             bl = QHBoxLayout(box)
@@ -105,13 +103,18 @@ class SettingsPage(QScrollArea):
             sp = spin(up.get(key), lo, hi, unit)
             sp.valueChanged.connect(lambda val, k=key: self._set_up(k, val))
             rows.append(setting_row(tr(text), tr(text + ".desc"), sp))
-        keep = KeepControl(up.get("keep_minutes"))
-        keep.valueChanged.connect(lambda val: self._set_up("keep_minutes", val))
-        rows.append(setting_row(tr("set.keep"), tr("set.keep.desc"), keep))
-        old = KeepControl(up.get("old_delete_minutes"), "unit.off")
-        old.valueChanged.connect(lambda val: self._set_up("old_delete_minutes", val))
-        rows.append(setting_row(tr("set.old"), tr("set.old.desc"), old))
         v.addLayout(section(tr("set.upload"), rows))
+
+        # 녹화본 삭제(게임별 규칙 창과 같은 이름, 같은 차례)
+        rows = []
+        for key, text, ctl in (
+                ("auto_delete_minutes", "set.autodel",
+                 spin(up.get("auto_delete_minutes"), 0, 60, tr("unit.min_le"), tr("unit.off"))),
+                ("keep_minutes", "set.keep", PeriodControl(up.get("keep_minutes"), "keep.now")),
+                ("old_delete_minutes", "set.old", PeriodControl(up.get("old_delete_minutes"), "unit.off"))):
+            ctl.valueChanged.connect(lambda val, k=key: self._set_up(k, val))
+            rows.append(setting_row(tr(text), "", ctl))
+        v.addLayout(section(tr("set.delete"), rows))
 
         # 정보
         folders = QWidget()

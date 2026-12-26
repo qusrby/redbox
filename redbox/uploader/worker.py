@@ -18,7 +18,7 @@ from .store import file_key, now_iso
 VIDEO_EXTS = (".mp4", ".mkv")
 SETTLE_SECONDS = 120          # 수정된 지 이만큼 지난 파일만 폴더 훑기로 등록
 TITLES_CACHE_SECONDS = 600
-OLD_RULE_SETTLE = 60          # 오래된 녹화본 삭제 기간을 바꾸면 이만큼 그대로일 때부터 적용(숫자를 입력하는 도중의 값으로 지우지 않게)
+RULE_SETTLE = 60              # 녹화본 삭제 기간을 바꾸면 이만큼 그대로일 때부터 적용(숫자를 입력하는 도중의 값으로 지우지 않게)
 
 
 def _parse_time(s):
@@ -74,7 +74,7 @@ class Uploader(threading.Thread):
         self._titles = (0, None)
         self._recovered = False
         self._once = {}
-        self._old_rule = (None, 0)     # 오래된 녹화본 삭제 설정과 그 값을 처음 본 때
+        self._seen_rules = {}          # 녹화본 삭제 기간 설정별 (값, 그 값을 처음 본 때)
         self._rules_lock = threading.Lock()     # 길이 규칙은 업로드 스레드와 녹화 쪽(apply_rules_now)에서 같이 부른다
 
     # -- 설정 도우미 -----------------------------------------------------------------------------
@@ -221,16 +221,21 @@ class Uploader(threading.Thread):
             else:
                 self.store.update(key, checked=True, rule_at=[mn, dl])
 
+    def _settled(self, key):
+        """삭제 기간 설정(전체와 게임별)이 RULE_SETTLE 동안 그대로인지. 고르는 도중의 값으로 지우지 않게."""
+        rule = repr((self.up.get(key), sorted((k.lower(), v.get(key)) for k, v in
+                                              (self.up.get("game_overrides") or {}).items() if key in v)))
+        now = time.monotonic()
+        seen = self._seen_rules.get(key)
+        if seen is None or seen[0] != rule:
+            seen = self._seen_rules[key] = (rule, now)
+        return now - seen[1] >= RULE_SETTLE
+
     def delete_old(self, upload_on=True):
         """올리지 않은 녹화본을 녹화한 지 정한 기간이 지나면 지운다.
         대상은 길이 규칙으로 업로드에서 빠진 영상과, 업로드를 끄고 쓰는 동안 쌓인 영상.
         업로드를 기다리는 영상은 지우지 않고, 올린 영상은 cleanup 이 따로 정리한다."""
-        rule = repr((self.up.get("old_delete_minutes"),
-                     sorted((k.lower(), v.get("old_delete_minutes"))
-                            for k, v in (self.up.get("game_overrides") or {}).items())))
-        if rule != self._old_rule[0]:
-            self._old_rule = (rule, time.monotonic())
-        if time.monotonic() - self._old_rule[1] < OLD_RULE_SETTLE:
+        if not self._settled("old_delete_minutes"):
             return
         with self._rules_lock:
             for key, rec in self.store.not_uploaded():
@@ -331,6 +336,7 @@ class Uploader(threading.Thread):
 
     # -- 3. 처리 확인과 정리 ---------------------------------------------------------------------
     def cleanup(self, svc):
+        settled = self._settled("keep_minutes")
         pending = [(k, r) for k, r in self.store.uploaded_not_cleaned() if os.path.exists(r.get("path") or k)]
         if not pending:
             return
@@ -351,6 +357,8 @@ class Uploader(threading.Thread):
             age = _hours_since(r.get("uploaded_at"))
             if r.get("processing_ok"):
                 if not self.up.get("delete_after_upload", True):
+                    continue
+                if not settled:
                     continue
                 _mn, _dl, keep = self.rules_for(r.get("game"))
                 if keep > 0 and age is not None and age < keep:

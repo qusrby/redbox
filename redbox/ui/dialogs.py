@@ -11,12 +11,12 @@ from ..paths import start_file
 from ..i18n import tr
 from . import icons
 from .style import C
-from .widgets import (Check, ElideLabel, KeepControl, SearchBox, SmoothWheel, button, hline, label, open_target,
-                      setting_row, spin, units)
+from .widgets import (Check, ElideLabel, IconButton, PeriodControl, SearchBox, SmoothWheel, button, hline, label,
+                      open_target, setting_row, spin)
 
 
 class _Dialog(QDialog):
-    def __init__(self, parent, title):
+    def __init__(self, parent, title, heading=True):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)   # 기본 제목 표시줄 없음
@@ -24,7 +24,8 @@ class _Dialog(QDialog):
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(24, 22, 24, 20)
         self.lay.setSpacing(14)
-        self.lay.addWidget(label(title, "h2"))
+        if heading:
+            self.lay.addWidget(label(title, "h2"))
         self._shade = None
 
     # 대화 상자가 떠 있는 동안 뒤 창을 어둡게 덮어 구분되게 한다
@@ -84,50 +85,116 @@ class StopRecordingDialog(_Dialog):
         self.buttons((tr("stop.cancel"), self.reject, False), (tr("stop.ok"), self.accept, True))
 
 
-class RulesDialog(_Dialog):
-    """게임 하나의 업로드 규칙(업로드 최소 길이, 자동 삭제 길이, 업로드한 녹화본과 올리지 않은 녹화본의 삭제 시점)."""
-    FIELDS = (("min_minutes", "set.min", 0, 600, 1), ("auto_delete_minutes", "set.autodel", 0, 60, 1),
-              ("keep_minutes", "set.keep", 0, 0, 2), ("old_delete_minutes", "set.old", 0, 0, 2))
+class _RuleField(QWidget):
+    """규칙 하나: 값 칸 + 오른쪽 끝에 '기본값' 글자나 되돌리기 버튼.
+    기본값(흐린 글자)을 그대로 고치면 이 게임만의 값(강조 테두리)이 되고, 되돌리기를 누르면 다시 기본값을 따른다."""
+    SIDE_W = 56
 
-    def __init__(self, parent, cfg, game):
-        super().__init__(parent, tr("rules.title").format(g=game))
-        self.cfg, self.game = cfg, game
-        self.setMinimumWidth(720)
-        self.lay.addWidget(label(tr("rules.note"), "dlgtext", wrap=True))
-        over = self._current()
-        unit = units()
-        self.rows = {}
-        grid = QFrame()
-        grid.setObjectName("card")
-        v = QVBoxLayout(grid)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(0)
-        for i, (key, text, lo, hi, u) in enumerate(self.FIELDS):
-            base = cfg["upload"].get(key, 0)
-            custom = key in over
-            if key in ("keep_minutes", "old_delete_minutes"):
-                sp = KeepControl(over.get(key, base), "keep.now" if key == "keep_minutes" else "unit.off")
-            else:
-                sp = spin(over.get(key, base), lo, hi,
-                          {"min_minutes": tr("unit.min_ge"), "auto_delete_minutes": tr("unit.min_le")}.get(key, unit[u]),
-                          tr("unit.off") if key == "auto_delete_minutes" else None)
-            sp.setEnabled(custom)
-            ck = Check(tr("rules.use_default"))
-            ck.setChecked(not custom)
-            ck.toggled.connect(lambda on, s=sp, b=base: (s.setEnabled(not on), s.setValue(int(b)) if on else None))
-            ctl = QWidget()
-            cl = QHBoxLayout(ctl)
-            cl.setContentsMargins(0, 0, 0, 0)
-            cl.setSpacing(14)
-            cl.addWidget(sp)
-            cl.addWidget(ck)        # '기본값' 체크는 줄마다 오른쪽 끝에 맞춘다
-            if i:
-                v.addWidget(hline())
-            v.addWidget(setting_row(tr(text), tr(text + ".desc") if u == 2 else "", ctl))
-            self.rows[key] = (ck, sp)
-        self.lay.addWidget(grid)
-        self.buttons((tr("rules.reset"), self._reset, False), (tr("btn.cancel"), self.reject, False),
-                     (tr("btn.save"), self._save, True))
+    def __init__(self, control, base, custom):
+        super().__init__()
+        self.control, self.base = control, int(base or 0)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+        lay.addWidget(control)
+        side = QWidget()
+        side.setFixedWidth(self.SIDE_W)
+        sl = QHBoxLayout(side)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.addStretch(1)
+        self.note = label(tr("rules.default"), "rowdesc")
+        self.back = IconButton("reset", tr("rules.revert"))
+        self.back.clicked.connect(self.revert)
+        sl.addWidget(self.note)
+        sl.addWidget(self.back)
+        lay.addWidget(side)
+        control.valueChanged.connect(lambda _v: self._set(True))
+        self._set(custom)
+
+    def _set(self, custom):
+        self.custom = custom
+        self.control.set_state("custom" if custom else "base")
+        self.note.setVisible(not custom)
+        self.back.setVisible(custom)
+
+    def revert(self):
+        self.control.setValue(self.base)
+        self._set(False)
+
+    def value(self):
+        return self.control.value()
+
+
+class RulesDialog(_Dialog):
+    """게임 하나의 옵션: 녹화 여부, 업로드할 길이, 녹화본 삭제(짧은, 업로드한, 업로드 안 한 영상).
+    record 는 지금 녹화 여부(정할 수 없는 게임이면 None). 저장하면 규칙은 여기서 쓰고, 녹화 여부는 record 에 남긴다."""
+
+    def __init__(self, parent, cfg, game, record=None, pixmap=None, sub=""):
+        super().__init__(parent, game, heading=False)
+        self.cfg, self.game, self.record = cfg, game, record
+        self.setFixedWidth(600)
+        head = QHBoxLayout()
+        head.setSpacing(16)
+        if pixmap is not None:
+            art = QLabel()
+            art.setPixmap(pixmap)
+            head.addWidget(art)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        names.addStretch(1)
+        names.addWidget(ElideLabel(game, "dlggame"))
+        if sub:
+            names.addWidget(label(sub, "rowdesc"))
+        names.addStretch(1)
+        head.addLayout(names, 1)
+        self.rec_check = None
+        if record is not None:
+            self.rec_check = Check(tr("rule.record"))
+            self.rec_check.setChecked(bool(record))
+            head.addWidget(self.rec_check)
+        self.lay.addLayout(head)
+        up, over = cfg["upload"], self._current()
+
+        def val(key):
+            return over.get(key, up.get(key, 0))
+        controls = {
+            "min_minutes": spin(val("min_minutes"), 0, 600, tr("unit.min_ge")),
+            "auto_delete_minutes": spin(val("auto_delete_minutes"), 0, 60, tr("unit.min_le"), tr("unit.off")),
+            "keep_minutes": PeriodControl(val("keep_minutes"), "keep.now"),
+            "old_delete_minutes": PeriodControl(val("old_delete_minutes"), "unit.off")}
+        self.rows = {k: _RuleField(c, up.get(k, 0), k in over) for k, c in controls.items()}
+        for title, items in (("rules.upload", (("min_minutes", "set.min"),)),
+                             ("set.delete", (("auto_delete_minutes", "set.autodel"), ("keep_minutes", "set.keep"),
+                                             ("old_delete_minutes", "set.old")))):
+            box = QVBoxLayout()
+            box.setSpacing(8)
+            box.addWidget(label(tr(title), "colhead"))
+            card = QFrame()
+            card.setObjectName("card")
+            v = QVBoxLayout(card)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(0)
+            for i, (key, text) in enumerate(items):
+                if i:
+                    v.addWidget(hline())
+                v.addWidget(setting_row(tr(text), "", self.rows[key]))
+            box.addWidget(card)
+            self.lay.addSpacing(6)
+            self.lay.addLayout(box)
+        foot = QHBoxLayout()
+        foot.setSpacing(8)
+        reset, cancel = button(tr("rules.reset"), self._reset), button(tr("btn.cancel"), self.reject)
+        save = button(tr("btn.save"), self._save, True)
+        for b in (reset, cancel):
+            b.setAutoDefault(False)          # 숫자 칸에서 Enter 를 누르면 저장
+        save.setDefault(True)
+        foot.addWidget(reset)
+        foot.addStretch(1)
+        foot.addWidget(cancel)
+        foot.addWidget(save)
+        self.lay.addSpacing(4)
+        self.lay.addLayout(foot)
+        self.setFocus()                      # 열자마자 숫자 칸에 글자 커서가 들어가지 않게
 
     def _key(self):
         return next((k for k in self.cfg["upload"].get("game_overrides", {}) if k.lower() == self.game.lower()),
@@ -137,15 +204,17 @@ class RulesDialog(_Dialog):
         return dict(self.cfg["upload"].get("game_overrides", {}).get(self._key(), {}))
 
     def _reset(self):
-        for ck, _sp in self.rows.values():
-            ck.setChecked(True)
+        for row in self.rows.values():
+            row.revert()
 
     def _save(self):
-        new = {key: sp.value() for key, (ck, sp) in self.rows.items() if not ck.isChecked()}
+        new = {key: row.value() for key, row in self.rows.items() if row.custom}
         overs = self.cfg["upload"].setdefault("game_overrides", {})
         overs.pop(self._key(), None)
         if new:
             overs[self.game] = new
+        if self.rec_check is not None:
+            self.record = self.rec_check.isChecked()
         config.save(self.cfg)
         self.accept()
 

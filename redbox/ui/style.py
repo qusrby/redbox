@@ -66,12 +66,13 @@ QLabel#dayhead {{ font-size: 16px; font-weight: 800; }}
 QLabel#daysub {{ color: {C['muted']}; font-size: 12px; padding-bottom: 2px; }}
 QLabel#emptytitle {{ font-size: 17px; font-weight: 800; }}
 QLabel#gamename {{ font-size: 14px; font-weight: 700; }}
-QLabel#uprule_custom {{ color: {C['accent']}; font-size: 12px; }}
+QLabel#chip {{ background: {C['accent_bg']}; color: {C['accent_hover']}; font-size: 12px; padding: 0 8px; }}
 QLabel#addgroup {{ color: {C['muted']}; font-size: 12px; font-weight: 700; padding: 14px 10px 6px 10px; }}
 QLabel#colhead {{ color: {C['muted']}; font-size: 12px; font-weight: 700; }}
 QWidget#listhead {{ border-bottom: 1px solid {C['border']}; }}
 QLabel#toast {{ background: {C['surface3']}; border: 1px solid {C['border2']}; padding: 10px 18px; color: {C['text']}; }}
 QLabel#dlgtext {{ color: {C['text2']}; font-size: 14px; }}
+QLabel#dlggame {{ font-size: 17px; font-weight: 700; }}
 QLabel#dlghead {{ color: {C['text']}; font-size: 14px; font-weight: 700; }}
 QToolTip {{ background: {C['surface3']}; color: {C['text']}; border: 1px solid {C['border2']}; padding: 6px 8px; }}
 QComboBox {{ combobox-popup: 0; }}
@@ -83,11 +84,12 @@ QWidget#statusbar {{ background: {C['surface']}; border-top: 1px solid {C['borde
 QLabel#status {{ color: {C['muted']}; font-size: 12px; }}
 QDialog#dialog {{ background: {C['bg']}; border: 1px solid {C['border2']}; }}
 QFrame#numbox {{ background: {C['surface2']}; border: 1px solid {C['border2']}; }}
-QFrame#numbox[focus="true"] {{ border-color: {C['accent']}; }}
+QFrame#numbox[focus="true"], QFrame#numbox[state="custom"] {{ border-color: {C['accent']}; }}
 QFrame#numbox:disabled {{ background: {C['bg']}; border-color: {C['border']}; }}
 QSpinBox#numspin {{ background: transparent; border: none; padding: 0; }}
 QSpinBox#numspin:disabled {{ color: {C['muted']}; }}
 QLabel#numunit {{ color: {C['text2']}; }}
+QSpinBox#numspin[state="base"], QLabel#numunit[state="base"] {{ color: {C['muted']}; }}
 QLabel#numunit:disabled {{ color: {C['muted']}; }}
 QFrame#hline {{ background: {C['border']}; border: none; }}
 QLabel#rowtitle {{ font-weight: 600; }}
@@ -116,12 +118,6 @@ QPushButton#danger:hover {{ border-color: {C['neg']}; color: {C['neg']}; }}
 QPushButton#primary:disabled {{ background: {C['surface2']}; border-color: {C['border2']}; color: {C['text2']}; font-weight: 600; }}
 QTableWidget QPushButton {{ padding: 2px 10px; }}
 QPushButton#iconbtn {{ padding: 0; }}
-QPushButton#seg {{ padding: 0 12px; background: {C['surface2']}; border: 1px solid {C['border2']}; color: {C['text2']}; }}
-QPushButton#seg:hover {{ background: {C['surface3']}; border-color: {C['border2']}; color: {C['text']}; }}
-QPushButton#seg:checked {{ background: {C['accent']}; border-color: {C['accent']}; color: {C['on_accent']}; font-weight: 700; }}
-QPushButton#seg:checked:hover {{ background: {C['accent_hover']}; border-color: {C['accent_hover']}; color: {C['on_accent']}; }}
-QPushButton#seg:disabled {{ color: {C['muted']}; background: {C['bg']}; border-color: {C['border']}; }}
-QPushButton#seg:checked:disabled {{ color: {C['text2']}; background: {C['border2']}; border-color: {C['border2']}; font-weight: 700; }}
 QLineEdit, QSpinBox {{ background: {C['surface2']}; border: 1px solid {C['border2']}; padding: 6px 8px; }}
 QLineEdit:focus, QSpinBox:focus {{ border-color: {C['accent']}; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; border: 1px solid {C['border2']}; background: {C['surface2']}; }}
