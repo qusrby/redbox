@@ -1,4 +1,4 @@
-"""설정: 일반, 녹화, 오디오, 유튜브 업로드, 녹화본 삭제, 정보. 바꾸면 바로 저장한다."""
+"""설정: 일반, 녹화, 오디오, 유튜브 업로드, 녹화본 정리, 정보. 바꾸면 바로 저장한다."""
 import os
 import threading
 
@@ -105,13 +105,13 @@ class SettingsPage(QScrollArea):
             rows.append(setting_row(tr(text), tr(text + ".desc"), sp))
         v.addLayout(section(tr("set.upload"), rows))
 
-        # 녹화본 삭제(게임별 규칙 창과 같은 이름, 같은 차례)
+        # 녹화본 정리(게임별 옵션 창과 같은 이름, 같은 차례)
         rows = []
         for key, text, ctl in (
                 ("auto_delete_minutes", "set.autodel",
                  spin(up.get("auto_delete_minutes"), 0, 60, tr("unit.min_le"), tr("unit.off"))),
                 ("keep_minutes", "set.keep", PeriodControl(up.get("keep_minutes"), "keep.now")),
-                ("old_delete_minutes", "set.old", PeriodControl(up.get("old_delete_minutes"), "unit.off"))):
+                ("old_delete_minutes", "set.old", PeriodControl(up.get("old_delete_minutes"), "keep.forever"))):
             ctl.valueChanged.connect(lambda val, k=key: self._set_up(k, val))
             rows.append(setting_row(tr(text), "", ctl))
         v.addLayout(section(tr("set.delete"), rows))

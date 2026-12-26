@@ -126,7 +126,7 @@ class _RuleField(QWidget):
 
 
 class RulesDialog(_Dialog):
-    """게임 하나의 옵션: 녹화 여부, 업로드할 길이, 녹화본 삭제(짧은, 업로드한, 업로드 안 한 영상).
+    """게임 하나의 옵션: 녹화 여부, 업로드 최소 길이, 자동 삭제 길이, 업로드 후와 미업로드 시 보관 기간.
     record 는 지금 녹화 여부(정할 수 없는 게임이면 None). 저장하면 규칙은 여기서 쓰고, 녹화 여부는 record 에 남긴다."""
 
     def __init__(self, parent, cfg, game, record=None, pixmap=None, sub=""):
@@ -161,7 +161,7 @@ class RulesDialog(_Dialog):
             "min_minutes": spin(val("min_minutes"), 0, 600, tr("unit.min_ge")),
             "auto_delete_minutes": spin(val("auto_delete_minutes"), 0, 60, tr("unit.min_le"), tr("unit.off")),
             "keep_minutes": PeriodControl(val("keep_minutes"), "keep.now"),
-            "old_delete_minutes": PeriodControl(val("old_delete_minutes"), "unit.off")}
+            "old_delete_minutes": PeriodControl(val("old_delete_minutes"), "keep.forever")}
         self.rows = {k: _RuleField(c, up.get(k, 0), k in over) for k, c in controls.items()}
         for title, items in (("rules.upload", (("min_minutes", "set.min"),)),
                              ("set.delete", (("auto_delete_minutes", "set.autodel"), ("keep_minutes", "set.keep"),

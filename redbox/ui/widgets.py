@@ -722,8 +722,8 @@ def spin(value, lo, hi, unit, off_text=None):
     return NumberBox(value, lo, hi, unit, off_text)
 
 
-PERIODS = ((1440, 365, "unit.day", "unit.day_after"), (60, 365 * 24, "unit.hour", "unit.hour_after"),
-           (1, 365 * 1440, "unit.min", "unit.min_after"))       # (분, 최대, 단위, '뒤'까지 붙인 단위)
+PERIODS = ((1440, 365, "unit.day", "unit.day_pick"), (60, 365 * 24, "unit.hour", "unit.hour_pick"),
+           (1, 365 * 1440, "unit.min", "unit.min_pick"))       # (분, 최대, 글에 붙이는 단위, 고르는 칸의 단위)
 
 
 def split_period(minutes):
@@ -742,7 +742,7 @@ def span_text(minutes):
 
 
 class PeriodControl(QWidget):
-    """녹화본을 지울 때: 숫자 + [바로나 끔 | 분 뒤 | 시간 뒤 | 일 뒤]. 값은 분, 0 = 맨 앞 항목(zero 문구, 숫자 칸은 숨김)."""
+    """녹화본 보관 기간: 숫자 + [즉시 삭제나 무제한 | 분 | 시간 | 일]. 값은 분, 0 = 맨 앞 항목(zero 문구, 숫자 칸은 숨김)."""
     valueChanged = pyqtSignal(int)
     DEFAULT = 7
 
