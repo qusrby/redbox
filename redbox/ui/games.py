@@ -83,7 +83,7 @@ class GameRow(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(LEFT, 0, 16, 0)
         lay.setSpacing(16)
-        art = self.art = QLabel()
+        art = self.art = QLabel(self)       # 부모 없이 setVisible(True) 를 부르면 잠깐 따로 창으로 뜬다
         art.setVisible(not page.narrow)
         art.setFixedSize(ART_W, ART_H)
         art.setPixmap(page.thumb(name))
