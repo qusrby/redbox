@@ -186,9 +186,10 @@ class GamesPage(QWidget):
             return tr("uprule.default"), False
         parts = []
         if "min_minutes" in over:
-            parts.append(tr("uprule.min").format(v=over["min_minutes"]))
+            parts.append(tr("uprule.min").format(v=over["min_minutes"]) if over["min_minutes"] else tr("uprule.min0"))
         if "auto_delete_minutes" in over:
-            parts.append(tr("uprule.del").format(v=over["auto_delete_minutes"]))
+            parts.append(tr("uprule.del").format(v=over["auto_delete_minutes"]) if over["auto_delete_minutes"]
+                         else tr("uprule.del0"))
         if "keep_minutes" in over:
             parts.append(tr("uprule.keep").format(v=span_text(over["keep_minutes"])) if over["keep_minutes"]
                          else tr("uprule.keep0"))

@@ -674,10 +674,14 @@ class _NoWheelSpin(QSpinBox):
     def wheelEvent(self, e):
         e.ignore()
 
+    def fixup(self, text):
+        """0 을 쓸 수 있는 칸은 숫자를 지우고 비워 두면 예전 값으로 돌아가지 않고 0 이 된다."""
+        return "0" if self.minimum() == 0 and not text.strip() else super().fixup(text)
+
 
 class NumberBox(QFrame):
     """숫자 칸. 단위(개, 분 이하 등)는 입력 칸 밖의 글자라 눌러도 글자 커서가 들어가지 않는다.
-    off_text 를 주면 가장 작은 값(0)일 때 단위 대신 그 글자(끔)."""
+    off_text 를 주면 가장 작은 값(0)일 때 숫자는 그대로 두고 단위 자리에 그 글자(끔)."""
     valueChanged = pyqtSignal(int)
 
     def __init__(self, value, lo, hi, unit, off_text=None, width=150):
@@ -694,10 +698,9 @@ class NumberBox(QFrame):
         self.spin.setValue(int(value or 0))
         self.spin.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.spin.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
-        if off_text:
-            self.spin.setSpecialValueText(off_text)
         self.off_text = off_text
-        self.unit = QLabel((unit or "").strip())
+        self.unit_text = (unit or "").strip()
+        self.unit = QLabel(self.unit_text)
         self.unit.setObjectName("numunit")
         lay.addWidget(self.spin, 1)
         lay.addWidget(self.unit)
@@ -706,7 +709,7 @@ class NumberBox(QFrame):
         self._changed(self.spin.value(), emit=False)
 
     def _changed(self, v, emit=True):
-        self.unit.setVisible(not (self.off_text and v == self.spin.minimum()))
+        self.unit.setText(self.off_text if self.off_text and v == self.spin.minimum() else self.unit_text)
         if emit:
             self.valueChanged.emit(v)
 

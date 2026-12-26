@@ -212,6 +212,8 @@ T = {
     "uprule.default": ("기본", "Default"),
     "uprule.min": ("최소 {v}분", "min {v} min"),
     "uprule.del": ("삭제 {v}분 이하", "delete under {v} min"),
+    "uprule.min0": ("최소 길이 없음", "no min length"),
+    "uprule.del0": ("자동 삭제 끔", "no auto-delete"),
     "uprule.keep": ("업로드 {v} 뒤 삭제", "delete file {v} after upload"),
     "uprule.old": ("업로드 안 한 영상 {v} 뒤 삭제", "delete file after {v} if not uploaded"),
     "uprule.old0": ("업로드 안 한 영상 유지", "keep files not uploaded"),
