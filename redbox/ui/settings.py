@@ -54,22 +54,7 @@ class SettingsPage(QScrollArea):
         # 녹화
         self.folder_row = setting_row(tr("set.folder"), rec["video_root"],
                                       button(tr("set.change"), self._pick_folder, icon_name="folder"))
-        self.file_rows = {}            # 설정 키 -> (줄, 끄기 단추)
-        rows = [self.folder_row]
-        for key, title, filt in (("subtitle_file", "set.subtitle", "set.subtitle.filter"),):
-            box = QWidget()
-            bl = QHBoxLayout(box)
-            bl.setContentsMargins(0, 0, 0, 0)
-            bl.setSpacing(8)
-            clear = button(tr("set.subtitle.clear"), lambda _c=False, k=key: self._set_file(k, ""))
-            bl.addWidget(clear)
-            bl.addWidget(button(tr("set.subtitle.pick"), lambda _c=False, k=key, t=title, f=filt: self._pick_file(k, t, f),
-                                icon_name="folder"))
-            row = setting_row(tr(title), rec.get(key) or tr("set.subtitle.off"), box)
-            clear.setVisible(bool(rec.get(key)))
-            self.file_rows[key] = (row, clear)
-            rows.append(row)
-        v.addLayout(section(tr("set.recording"), rows))
+        v.addLayout(section(tr("set.recording"), [self.folder_row]))
 
         # 오디오
         obs = self.cfg["obs"]
@@ -178,24 +163,6 @@ class SettingsPage(QScrollArea):
             if desc:
                 desc.setText(self.cfg["recording"]["video_root"])
             self._saved()
-
-    def _set_file(self, key, path):
-        """녹화에 얹을 자막 파일, 그림 파일 정하기(빈 값이면 끔)."""
-        self.cfg["recording"][key] = path
-        row, clear = self.file_rows[key]
-        desc = row.findChild(QLabel, "rowdesc")
-        if desc:
-            desc.setText(path or tr("set.subtitle.off"))
-        clear.setVisible(bool(path))
-        self._saved()
-
-    def _pick_file(self, key, title, filt):
-        """파일 고르기. 바깥 프로그램이 아직 만들지 않은 파일도 이름을 적어 정할 수 있게 저장 창으로 연다."""
-        cur = self.cfg["recording"].get(key) or ""
-        f, _ = QFileDialog.getSaveFileName(self, tr(title), cur, tr(filt),
-                                           options=QFileDialog.Option.DontConfirmOverwrite)
-        if f:
-            self._set_file(key, os.path.normpath(f))
 
     # -- 유튜브 로그인 ---------------------------------------------------------------------------------
     def _signed_in(self):

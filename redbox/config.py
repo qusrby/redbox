@@ -17,7 +17,7 @@ DEFAULTS = {
         "per_game_folder": True,
         "file_name": "{game} Video {start} {duration}",
         "discard_no_window_seconds": 30,   # 창을 한 번도 못 찾은 채 이 시간 안에 끝난 녹화는 지운다
-        "subtitle_file": "",         # 녹화에 얹을 통합 자막 파일(JSON, 바깥 프로그램이 고쳐 씀. 그림과 글 칸 목록). 비면 끔
+        "subtitle_files": {},        # 게임 이름 -> 녹화에 얹을 통합 자막 파일(JSON, 바깥 프로그램이 고쳐 씀). 없는 게임은 얹지 않음
     },
     "detection": {
         "windows_game_list": True,   # 윈도우 GameConfigStore
@@ -92,6 +92,7 @@ def load():
             for over in (up.get("game_overrides") or {}).values():
                 _keep_minutes(over)
         cfg = _merge(DEFAULTS, raw)
+        cfg["recording"].pop("subtitle_file", None)      # 1.0.7 까지 모든 게임에 같이 쓰던 자막 파일
         if "setup_done" not in raw:      # 안내가 생기기 전부터 쓰던 사용자
             cfg["setup_done"] = True
     except (FileNotFoundError, ValueError):
@@ -104,6 +105,20 @@ def load():
         limit = DEFAULTS["upload"]["daily_limit"]
     cfg["upload"]["daily_limit"] = max(1, min(limit, UPLOAD_DAILY_MAX))
     return cfg
+
+
+def subtitle_file(cfg, game):
+    """이 게임에 정해 둔 통합 자막 파일(없으면 "")."""
+    files = cfg["recording"].get("subtitle_files") or {}
+    return next((str(p or "").strip() for k, p in files.items() if k.lower() == game.lower()), "")
+
+
+def set_subtitle_file(cfg, game, path):
+    """게임의 통합 자막 파일을 바꾼다(빈 값이면 지운다). 저장은 부른 쪽에서."""
+    files = {k: p for k, p in (cfg["recording"].get("subtitle_files") or {}).items() if k.lower() != game.lower()}
+    if path:
+        files[game] = path
+    cfg["recording"]["subtitle_files"] = files
 
 
 def save(cfg):

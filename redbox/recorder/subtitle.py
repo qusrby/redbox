@@ -4,13 +4,16 @@
 녹화하는 쪽이 직접 장면에 얹는다. 레드박스는 무엇을 보여 줄지 정하지 않고, 통합 자막 파일이 적은 대로 얹고 치우기만 한다.
 
 통합 자막 파일(UTF-8 JSON, 글을 내놓는 쪽이 지키는 약속은 docs/subtitle.md):
-    {"layers": [
+    {"valid_seconds": 60,                                            유효 시간(선택)
+     "layers": [
         {"image": "지금 생각.png"},                                  그림: 게임 화면 전체에 겹친다
         {"text_file": "메모.txt", "anchor": "bottom-left", ...},     글 파일
         {"text": "1장", "anchor": "top"}                             글을 직접
     ]}
 - layers 는 아래부터 차례로 겹친다(앞의 것이 아래). 개수 제한 없음. 경로는 통합 자막 파일이 있는 폴더 기준.
 - 글 칸: anchor(자리), width(화면 폭 대비 최대 폭), size(화면 높이 대비 글자 크기), opacity(바탕 불투명도).
+- valid_seconds 가 있으면 통합 자막 파일과 그 파일이 가리키는 파일이 그 시간 동안 하나도 바뀌지 않을 때 숨긴다
+  (내놓던 프로그램이 꺼져도 옛 글이 녹화에 남지 않게). 다시 바뀌면 보인다. 없으면 계속 보인다.
 - 파일이 없거나 비었거나 layers 가 비면 아무것도 얹지 않는다. 깨진 JSON 이면 직전 상태를 둔다.
 
 OBS 에는 칸마다 소스를 얹는다. 그림은 그림 소스를 게임 캡처와 같은 자리, 같은 크기로(그림 속 자리가 게임 화면과 맞게).
@@ -45,11 +48,11 @@ def _style(d):
 
 
 def parse_manifest(raw, base_dir):
-    """통합 자막 파일 내용 -> 칸 목록. 깨졌으면 None(직전 상태를 둔다). 비었으면 [].
+    """통합 자막 파일 내용 -> (칸 목록, 유효 시간 초). 깨졌으면 None(직전 상태를 둔다). 비었으면 ([], 0). 유효 시간 0 은 제한 없음.
     칸: {"kind": "image", "path"} 또는 {"kind": "text", "text" | "path", 모양 값}."""
     s = (raw or "").lstrip("\ufeff").strip()
     if not s:
-        return []
+        return [], 0
     try:
         d = json.loads(s)
     except ValueError:
@@ -71,7 +74,11 @@ def parse_manifest(raw, base_dir):
             out.append(dict(_style(item), kind="text", path=path(item["text_file"])))
         elif "text" in item:
             out.append(dict(_style(item), kind="text", text=str(item.get("text") or "")))
-    return out
+    try:
+        valid = float(d.get("valid_seconds") or 0)
+    except (TypeError, ValueError):
+        valid = 0
+    return out, valid if valid > 0 else 0
 
 
 def _clean_text(s):
@@ -299,6 +306,7 @@ class Overlay:
         self.shape = None                       # 지금 얹은 칸 목록의 모양(종류, 파일, 글 칸 순서)
         self._mark = "none"
         self._specs = []
+        self._valid = 0                         # 유효 시간(초). 0 이면 제한 없음
         self._stop = threading.Event()
         self._thread = None
         self._next_fit = 0
@@ -341,24 +349,34 @@ class Overlay:
         mark = _stat(self.path)
         if mark != self._mark:
             raw = _read(self.path) if mark else ""
-            specs = None if raw is None else parse_manifest(raw, os.path.dirname(self.path))
-            if specs is not None:              # 깨졌거나 못 읽으면 직전 상태를 둔다
-                self._mark, self._specs = mark, specs
-        shape = tuple((s["kind"], s.get("path"), "path" in s) for s in self._specs)
+            got = None if raw is None else parse_manifest(raw, os.path.dirname(self.path))
+            if got is not None:                # 깨졌거나 못 읽으면 직전 상태를 둔다
+                self._mark = mark
+                self._specs, self._valid = got
+        specs = [] if self._stale() else self._specs
+        shape = tuple((s["kind"], s.get("path"), "path" in s) for s in specs)
         if shape != self.shape:
-            self._rebuild(shape)
-        for layer, spec in zip(self.layers, self._specs):
+            self._rebuild(shape, specs)
+        for layer, spec in zip(self.layers, specs):
             layer.refresh(spec)
         if time.time() >= self._next_fit:
             self._next_fit = time.time() + FIT_SECONDS
             for layer in self.layers:
                 layer.fit()
 
-    def _rebuild(self, shape):
+    def _stale(self):
+        """유효 시간이 정해져 있고, 자막 파일들이 그 시간 동안 하나도 바뀌지 않았으면 True."""
+        if not self._valid:
+            return False
+        marks = [_stat(p) for p in [self.path] + [s["path"] for s in self._specs if s.get("path")]]
+        newest = max((m[0] for m in marks if m), default=0)
+        return time.time() - newest / 1e9 > self._valid
+
+    def _rebuild(self, shape, specs):
         """칸 목록이 바뀌면 얹은 소스를 모두 치우고 아래부터 다시 얹는다(새로 만든 소스가 맨 위로 가므로 순서대로)."""
         self._remove_layers()
         self.shape = shape
-        for n, spec in enumerate(self._specs, 1):
+        for n, spec in enumerate(specs, 1):
             cls = _ImageLayer if spec["kind"] == "image" else _TextLayer
             self.layers.append(cls(self, n, spec))
 

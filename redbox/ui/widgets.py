@@ -789,7 +789,7 @@ class PeriodControl(QWidget):
 
 # -- 설정 줄 --------------------------------------------------------------------------------------
 def setting_row(title, desc, control):
-    """설정 한 줄: 왼쪽 이름과 설명, 오른쪽 조작."""
+    """설정 한 줄: 왼쪽 이름과 설명(글이나 위젯), 오른쪽 조작."""
     row = QWidget()
     row.setObjectName("settingrow")
     row.setMinimumHeight(SETTING_ROW_H)
@@ -800,7 +800,7 @@ def setting_row(title, desc, control):
     left.setSpacing(3)
     left.addWidget(label(title, "rowtitle"))
     if desc:
-        left.addWidget(label(desc, "rowdesc", wrap=True))
+        left.addWidget(desc if isinstance(desc, QWidget) else label(desc, "rowdesc", wrap=True))
     lay.addLayout(left, 1)
     if control is not None:
         lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)

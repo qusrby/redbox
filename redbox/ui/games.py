@@ -249,6 +249,8 @@ class GamesPage(QWidget):
         """이 게임만 따로 정한 규칙들의 짧은 글(없으면 빈 목록)."""
         over = self._override(game)
         parts = []
+        if config.subtitle_file(self.cfg, game):
+            parts.append(tr("uprule.subtitle"))
         if "min_minutes" in over:
             parts.append(tr("uprule.min").format(v=over["min_minutes"]) if over["min_minutes"] else tr("uprule.min0"))
         if "auto_delete_minutes" in over:
@@ -341,7 +343,8 @@ class GamesPage(QWidget):
         줄은 모든 게임으로 만들어 두고, 탭과 검색은 _apply 로 보이고 숨기기만 한다."""
         det, up = self.cfg["detection"], self.cfg["upload"]
         sig = (self.svc.detector.catalog_at, len(self.svc.store.data["recordings"]),
-               repr(det.get("never_record")), repr(det.get("custom_games")), repr(up.get("game_overrides")))
+               repr(det.get("never_record")), repr(det.get("custom_games")), repr(up.get("game_overrides")),
+               repr(self.cfg["recording"].get("subtitle_files")))
         if sig == self._sig and not force:
             return
         self._sig = sig

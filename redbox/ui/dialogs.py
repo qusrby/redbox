@@ -125,8 +125,39 @@ class _RuleField(QWidget):
         return self.control.value()
 
 
+class _FileField(QWidget):
+    """파일 하나 고르기: 끄기와 선택 단추. 고른 파일 이름은 desc(줄 이름 아래)에 보이고 전체 경로는 풍선말로."""
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        self.desc = ElideLabel("", "rowdesc")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        self.clear = button(tr("rules.subtitle.clear"), lambda: self.set_path(""))
+        pick = button(tr("rules.subtitle.pick"), self._pick, icon_name="folder")
+        for b in (self.clear, pick):
+            b.setAutoDefault(False)
+            lay.addWidget(b)
+        self.set_path(path)
+
+    def set_path(self, path):
+        self.path = path
+        self.desc.setText(os.path.basename(path) if path else tr("rules.subtitle.off"))
+        self.desc.setToolTip(path)
+        self.clear.setVisible(bool(path))
+
+    def _pick(self):
+        """바깥 프로그램이 아직 만들지 않은 파일도 이름을 적어 정할 수 있게 저장 창으로 연다."""
+        f, _ = QFileDialog.getSaveFileName(self, tr("rules.subtitle"), self.path, tr("rules.subtitle.filter"),
+                                           options=QFileDialog.Option.DontConfirmOverwrite)
+        if f:
+            self.set_path(os.path.normpath(f))
+
+
 class RulesDialog(_Dialog):
-    """게임 하나의 옵션: 녹화 여부, 업로드 최소 길이, 자동 삭제 길이, 업로드 후와 미업로드 시 보관 기간.
+    """게임 하나의 옵션: 녹화 여부, 자막 파일, 업로드 최소 길이, 자동 삭제 길이, 업로드 후와 미업로드 시 보관 기간.
     record 는 지금 녹화 여부(정할 수 없는 게임이면 None). 저장하면 규칙은 여기서 쓰고, 녹화 여부는 record 에 남긴다."""
 
     def __init__(self, parent, cfg, game, record=None, pixmap=None, sub=""):
@@ -163,7 +194,9 @@ class RulesDialog(_Dialog):
             "keep_minutes": PeriodControl(val("keep_minutes"), "keep.now"),
             "old_delete_minutes": PeriodControl(val("old_delete_minutes"), "keep.forever")}
         self.rows = {k: _RuleField(c, up.get(k, 0), k in over) for k, c in controls.items()}
-        for title, items in (("rules.upload", (("min_minutes", "set.min"),)),
+        self.subtitle = _FileField(config.subtitle_file(cfg, game))
+        for title, items in (("set.recording", (("subtitle", "rules.subtitle"),)),
+                             ("rules.upload", (("min_minutes", "set.min"),)),
                              ("set.delete", (("auto_delete_minutes", "set.autodel"), ("keep_minutes", "set.keep"),
                                              ("old_delete_minutes", "set.old")))):
             box = QVBoxLayout()
@@ -177,7 +210,10 @@ class RulesDialog(_Dialog):
             for i, (key, text) in enumerate(items):
                 if i:
                     v.addWidget(hline())
-                v.addWidget(setting_row(tr(text), "", self.rows[key]))
+                if key == "subtitle":
+                    v.addWidget(setting_row(tr(text), self.subtitle.desc, self.subtitle))
+                else:
+                    v.addWidget(setting_row(tr(text), "", self.rows[key]))
             box.addWidget(card)
             self.lay.addSpacing(6)
             self.lay.addLayout(box)
@@ -206,6 +242,7 @@ class RulesDialog(_Dialog):
     def _reset(self):
         for row in self.rows.values():
             row.revert()
+        self.subtitle.set_path("")
 
     def _save(self):
         new = {key: row.value() for key, row in self.rows.items() if row.custom}
@@ -213,6 +250,7 @@ class RulesDialog(_Dialog):
         overs.pop(self._key(), None)
         if new:
             overs[self.game] = new
+        config.set_subtitle_file(self.cfg, self.game, self.subtitle.path)
         if self.rec_check is not None:
             self.record = self.rec_check.isChecked()
         config.save(self.cfg)

@@ -8,7 +8,7 @@
 import os
 import time
 
-from .. import thumbs
+from .. import config, thumbs
 from ..detect import win32
 from . import files, naming
 from .obs import Obs, window_value
@@ -262,7 +262,7 @@ class Recorder:
             target = find_window(d.pid, d.exe)
             self.obs.set_target(target or window_value("", "", d.exe))
             time.sleep(1.0)        # 캡처가 창에 붙을 시간
-            self._start_subtitle()
+            self._start_subtitle(game)
             self.obs.start(folder)
         except Exception as e:
             self.log(f"[오류] 녹화 시작 실패({d.exe}): {e}")
@@ -324,9 +324,9 @@ class Recorder:
             self.on_finished(new, s.game, duration)
         return new
 
-    def _start_subtitle(self):
-        """설정에 통합 자막 파일이 있으면 녹화될 장면에 그 파일이 적은 그림과 글을 얹는다. 실패해도 녹화는 그대로 한다."""
-        path = (self.cfg["recording"].get("subtitle_file") or "").strip()
+    def _start_subtitle(self, game):
+        """이 게임에 정해 둔 통합 자막 파일이 있으면 녹화될 장면에 그 파일이 적은 그림과 글을 얹는다. 실패해도 녹화는 그대로 한다."""
+        path = config.subtitle_file(self.cfg, game)
         if not path:
             return
         from .obs import open_client
